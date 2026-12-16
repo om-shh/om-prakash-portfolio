@@ -431,10 +431,12 @@ const openProject = (p) => {
 /* ---- Direct project links: #project=<slug> (internal ids are kept; "onboarding" is linked as "customer-onboarding") ---- */
 const SLUGS = { "lead-routing": "lead-routing", "invoice-approval": "invoice-approval", "onboarding": "customer-onboarding" };
 const hashProject = () => {
-  const m = /^#project=([^&]*)$/.exec(location.hash);
+  // PDF and Word links can encode "=" as %3D or add trailing punctuation or tracking text, so normalise first.
+  let h = location.hash;
+  try { h = decodeURIComponent(h); } catch (_) {}
+  const m = /^#project=([^&]*)/.exec(h);
   if (!m) return { present: false };
-  let s = m[1];
-  try { s = decodeURIComponent(s); } catch (_) { return { present: true, p: null }; }
+  const s = m[1].replace(/[\s\/.,;:)\]>'"\u200B-\u200D\u2060\uFEFF]+$/, "");
   const id = Object.keys(SLUGS).find((k) => SLUGS[k] === s);
   return { present: true, p: id ? projects.find((x) => x.id === id) : null };
 };
@@ -442,7 +444,11 @@ const cleanUrl = () => history.replaceState(null, "", location.pathname + locati
 let syncing = false;   // true while the URL, not the user, is closing the dialog
 const syncFromUrl = () => {
   const h = hashProject();
-  if (h.p) { if (!dlg.open || dlg.dataset.id !== h.p.id) { dlg.dataset.id = h.p.id; openProject(h.p); } }
+  if (h.p) {
+    const canon = `#project=${SLUGS[h.p.id]}`;
+    if (location.hash !== canon) history.replaceState(history.state, "", canon);
+    if (!dlg.open || dlg.dataset.id !== h.p.id) { dlg.dataset.id = h.p.id; openProject(h.p); }
+  }
   else {
     if (h.present) cleanUrl();               // unknown project id: ignore it and tidy the URL
     if (dlg.open) { syncing = true; dlg.close(); }
